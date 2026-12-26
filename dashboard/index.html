@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>SalesScope Dashboard</title>
+</head>
+<body>
+  <h1>SalesScope Dashboard</h1>
+  <nav>
+    <a href="#">Home</a> |
+    <a href="#">Upload</a> |
+    <a href="#">Sales</a> |
+    <a href="#">Reports</a>
+  </nav>
+  <hr>
+  <h2>Welcome!</h2>
+  <p>Total Sales: Coming Soon</p>
+  <p>Uploads: Coming Soon</p>
+  <p>API Status: <span id="status">Checking...</span></p>
+
+  <script>
+    fetch("http://127.0.0.1:8000/health")
+      .then(r => r.json())
+      .then(d => document.getElementById("status").innerText = d.status)
+      .catch(() => document.getElementById("status").innerText = "API offline");
+  </script>
+</body>
+</html>
