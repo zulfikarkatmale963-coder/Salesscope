@@ -20,6 +20,14 @@
 <p>Rejected Rows: <span id="qRejected">-</span></p>
 <p>Duplicates Removed: <span id="qDup">-</span></p>
 <hr>
+<h2>KPI - Day 4</h2>
+<p>Total Orders: <span id="kOrders">-</span></p>
+<p>Avg Order Value: <span id="kAvg">-</span></p>
+<p>Avg Quantity: <span id="kAvgQty">-</span></p>
+<p>Best Product: <span id="kBestProduct">-</span></p>
+<p>Best Region: <span id="kBestRegion">-</span></p>
+<p>Total Quantity: <span id="kQty">-</span></p>
+<hr>
 <h2>Top Products</h2>
 <ul id="topProducts"><li>Upload file to see</li></ul>
 <hr>
@@ -49,6 +57,12 @@ async function uploadFile() {
     document.getElementById('qClean').innerText = data.clean_rows;
     document.getElementById('qRejected').innerText = data.rejected_rows;
     document.getElementById('qDup').innerText = data.duplicates_removed;
+    document.getElementById('kOrders').innerText = data.kpis.total_orders;
+    document.getElementById('kAvg').innerText = data.kpis.avg_order_value;
+    document.getElementById('kAvgQty').innerText = data.kpis.avg_quantity;
+    document.getElementById('kBestProduct').innerText = data.kpis.best_product;
+    document.getElementById('kBestRegion').innerText = data.kpis.best_region;
+    document.getElementById('kQty').innerText = data.kpis.total_quantity;
     document.getElementById('topProducts').innerHTML = Object.entries(data.top_products).map(([k,v]) => '<li>' + k + ': ' + v + '</li>').join('');
     document.getElementById('monthlyList').innerHTML = Object.entries(data.monthly).map(([k,v]) => '<li>' + k + ': ' + v + '</li>').join('');
     let html = '<tr>';

@@ -87,7 +87,21 @@ async def upload(file: UploadFile = File(...)):
     clean_rows = len(clean_df)
     rejected_rows = len(rejected_list)
     total_revenue = float(clean_df['Revenue'].sum()) if clean_rows > 0 else 0
-
+        # Day 4-5: KPI Calculations
+    if clean_rows > 0:
+        total_orders = int(clean_rows)
+        avg_order_value = float(clean_df['Revenue'].mean())
+        avg_quantity = float(clean_df['Quantity'].mean())
+        best_product = str(clean_df.groupby('Product')['Revenue'].sum().idxmax())
+        best_region = str(clean_df.groupby('Region')['Revenue'].sum().idxmax())
+        total_quantity = int(clean_df['Quantity'].sum())
+    else:
+        total_orders = 0
+        avg_order_value = 0
+        avg_quantity = 0
+        best_product = '-'
+        best_region = '-'
+        total_quantity = 0
     top_products = {}
     monthly = {}
     preview = []
@@ -113,6 +127,14 @@ async def upload(file: UploadFile = File(...)):
         "rejected_rows": rejected_rows,
         "duplicates_removed": duplicates_removed,
         "total_revenue": total_revenue,
+                "kpis": {
+            "total_orders": total_orders,
+            "avg_order_value": avg_order_value,
+            "avg_quantity": avg_quantity,
+            "best_product": best_product,
+            "best_region": best_region,
+            "total_quantity": total_quantity
+        },
         "top_products": top_products,
         "monthly": monthly,
         "preview": preview,
