@@ -1,13 +1,12 @@
 <!DOCTYPE html>
 <html>
-<head><title>SalesScope Dashboard</title></head>
+<head><title>SalesScope Dashboard - Week 2</title></head>
 <body>
-<h1>SalesScope Dashboard</h1>
+<h1>SalesScope Dashboard - Week 2</h1>
 <nav><a href="#">Home</a> | <a href="#">Upload</a> | <a href="#">Sales</a> | <a href="#">Reports</a></nav>
 <hr>
 <h2>Welcome!</h2>
 <p>Total Sales: <span id="totalSales">Coming Soon</span></p>
-<p>Uploads: <span id="uploadsCount">Coming Soon</span></p>
 <p>API Status: <span id="status">Checking...</span></p>
 <hr>
 <h2>Upload CSV File</h2>
@@ -15,14 +14,23 @@
 <button onclick="uploadFile()">Upload</button>
 <p id="result"></p>
 <hr>
+<h2>Quality Report - Week 2</h2>
+<p>Total Rows: <span id="qTotal">-</span></p>
+<p>Clean Rows: <span id="qClean">-</span></p>
+<p>Rejected Rows: <span id="qRejected">-</span></p>
+<p>Duplicates Removed: <span id="qDup">-</span></p>
+<hr>
 <h2>Top Products</h2>
 <ul id="topProducts"><li>Upload file to see</li></ul>
 <hr>
 <h2>Monthly Revenue</h2>
 <ul id="monthlyList"><li>Upload file to see</li></ul>
 <hr>
-<h2>Sales Preview (First 10 Rows)</h2>
+<h2>Sales Preview (Clean - First 10 Rows)</h2>
 <table border="1" id="previewTable"><tr><td>Upload file to see</td></tr></table>
+<hr>
+<h2>Rejected Rows (First 10)</h2>
+<table border="1" id="rejectedTable"><tr><td>No rejected rows</td></tr></table>
 
 <script>
 async function uploadFile() {
@@ -34,13 +42,15 @@ async function uploadFile() {
   try {
     const res = await fetch('http://127.0.0.1:8000/upload', { method: 'POST', body: formData });
     const data = await res.json();
-    document.getElementById('result').innerText = 'Success! File: ' + data.filename + ' | Rows: ' + data.rows + ' | Total Revenue: ' + data.total_revenue;
+    if (data.error) { document.getElementById('result').innerText = data.error; return; }
+    document.getElementById('result').innerText = 'Success! File: ' + data.filename;
     document.getElementById('totalSales').innerText = data.total_revenue;
-    document.getElementById('uploadsCount').innerText = '1';
-
+    document.getElementById('qTotal').innerText = data.total_rows;
+    document.getElementById('qClean').innerText = data.clean_rows;
+    document.getElementById('qRejected').innerText = data.rejected_rows;
+    document.getElementById('qDup').innerText = data.duplicates_removed;
     document.getElementById('topProducts').innerHTML = Object.entries(data.top_products).map(([k,v]) => '<li>' + k + ': ' + v + '</li>').join('');
     document.getElementById('monthlyList').innerHTML = Object.entries(data.monthly).map(([k,v]) => '<li>' + k + ': ' + v + '</li>').join('');
-
     let html = '<tr>';
     data.columns.forEach(c => html += '<th>' + c + '</th>');
     html += '</tr>';
@@ -50,6 +60,19 @@ async function uploadFile() {
       html += '</tr>';
     });
     document.getElementById('previewTable').innerHTML = html;
+    if (data.rejected_preview.length > 0) {
+      let rhtml = '<tr>';
+      Object.keys(data.rejected_preview[0]).forEach(c => rhtml += '<th>' + c + '</th>');
+      rhtml += '</tr>';
+      data.rejected_preview.forEach(row => {
+        rhtml += '<tr>';
+        Object.values(row).forEach(v => rhtml += '<td>' + v + '</td>');
+        rhtml += '</tr>';
+      });
+      document.getElementById('rejectedTable').innerHTML = rhtml;
+    } else {
+      document.getElementById('rejectedTable').innerHTML = '<tr><td>No rejected rows - File is clean!</td></tr>';
+    }
   } catch (e) {
     document.getElementById('result').innerText = 'Error: Server off hai? Terminal me uvicorn chalao.';
   }
