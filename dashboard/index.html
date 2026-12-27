@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html>
 <head><title>SalesScope Dashboard - Week 2</title></head>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <body>
 <h1>SalesScope Dashboard - Week 2</h1>
 <nav><a href="#">Home</a> | <a href="#">Upload</a> | <a href="#">Sales</a> | <a href="#">Reports</a></nav>
@@ -13,6 +14,11 @@
 <input type="file" id="fileInput" accept=".csv">
 <button onclick="uploadFile()">Upload</button>
 <p id="result"></p>
+<hr>
+<h2>Charts - Week 3</h2>
+<div style="width:500px"><canvas id="productChart"></canvas></div>
+<div style="width:500px"><canvas id="regionChart"></canvas></div>
+<div style="width:500px"><canvas id="monthlyChart"></canvas></div>
 <hr>
 <h2>Quality Report - Week 2</h2>
 <p>Total Rows: <span id="qTotal">-</span></p>
@@ -92,6 +98,18 @@ async function uploadFile() {
   }
 }
 fetch('http://127.0.0.1:8000/').then(() => document.getElementById('status').innerText = 'API Online ✅').catch(() => document.getElementById('status').innerText = 'API Offline ❌');
+let pChart, rChart, mChart;
+async function loadCharts() {
+  const res = await fetch('http://127.0.0.1:8000/charts');
+  const d = await res.json();
+  if (pChart) pChart.destroy();
+  if (rChart) rChart.destroy();
+  if (mChart) mChart.destroy();
+  pChart = new Chart(document.getElementById('productChart'), {type: 'bar', data: {labels: d.by_product.map(x => x.Product), datasets: [{label: 'Revenue', data: d.by_product.map(x => x.Revenue)}]}});
+  rChart = new Chart(document.getElementById('regionChart'), {type: 'pie', data: {labels: d.by_region.map(x => x.Region), datasets: [{label: 'Revenue', data: d.by_region.map(x => x.Revenue)}]}});
+  mChart = new Chart(document.getElementById('monthlyChart'), {type: 'line', data: {labels: d.monthly.map(x => x.Month), datasets: [{label: 'Revenue', data: d.monthly.map(x => x.Revenue)}]}});
+}
+loadCharts();
 </script>
 </body>
 </html>
