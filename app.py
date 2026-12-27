@@ -5,6 +5,7 @@ import pandas as pd
 import io
 
 app = FastAPI()
+LAST_CLEAN_DF = None
 
 app.add_middleware(
     CORSMiddleware,
@@ -120,6 +121,8 @@ async def upload(file: UploadFile = File(...)):
             for k in list(r.keys()):
                 if pd.isna(r[k]):
                     r[k] = ''
+        global LAST_CLEAN_DF
+    LAST_CLEAN_DF = clean_df.copy()
     return {
         "filename": file.filename,
         "total_rows": total_rows,
@@ -141,3 +144,21 @@ async def upload(file: UploadFile = File(...)):
         "columns": columns,
         "rejected_preview": rejected_list[:10]
     }
+# Week 3 Day 1-2: Charts API
+@app.get("/charts")
+def charts(product: str = "All", region: str = "All"):
+    if LAST_CLEAN_DF is None or LAST_CLEAN_DF.empty:
+        return {"by_product": [], "by_region": [], "monthly": [], "qty_by_product": [], "products": [], "regions": []}
+    d = LAST_CLEAN_DF.copy()
+    if product != "All":
+        d = d[d["Product"] == product]
+    if region != "All":
+        d = d[d["Region"] == region]
+    by_product = d.groupby("Product")["Revenue"].sum().reset_index().to_dict("records")
+    by_region = d.groupby("Region")["Revenue"].sum().reset_index().to_dict("records")
+    qty_by_product = d.groupby("Product")["Quantity"].sum().reset_index().to_dict("records")
+    d["Month"] = pd.to_datetime(d["Date"]).dt.to_period("M").astype(str)
+    monthly = d.groupby("Month")["Revenue"].sum().reset_index().to_dict("records")
+    products = sorted(LAST_CLEAN_DF["Product"].unique().tolist())
+    regions = sorted(LAST_CLEAN_DF["Region"].unique().tolist())
+    return {"by_product": by_product, "by_region": by_region, "monthly": monthly, "qty_by_product": qty_by_product, "products": products, "regions": regions}    
