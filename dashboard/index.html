@@ -1,27 +1,57 @@
 <!DOCTYPE html>
 <html>
 <head>
-  <title>SalesScope Dashboard</title>
+<title>SalesScope Dashboard</title>
 </head>
 <body>
-  <h1>SalesScope Dashboard</h1>
-  <nav>
-    <a href="#">Home</a> |
-    <a href="#">Upload</a> |
-    <a href="#">Sales</a> |
-    <a href="#">Reports</a>
-  </nav>
-  <hr>
-  <h2>Welcome!</h2>
-  <p>Total Sales: Coming Soon</p>
-  <p>Uploads: Coming Soon</p>
-  <p>API Status: <span id="status">Checking...</span></p>
+<h1>SalesScope Dashboard</h1>
+<nav>
+<a href="#">Home</a> |
+<a href="#">Upload</a> |
+<a href="#">Sales</a> |
+<a href="#">Reports</a>
+</nav>
+<hr>
+<h2>Welcome!</h2>
+<p>Total Sales: <span id="totalSales">Coming Soon</span></p>
+<p>Uploads: <span id="uploadsCount">Coming Soon</span></p>
+<p>API Status: <span id="status">Checking...</span></p>
 
-  <script>
-    fetch("http://127.0.0.1:8000/health")
-      .then(r => r.json())
-      .then(d => document.getElementById("status").innerText = d.status)
-      .catch(() => document.getElementById("status").innerText = "API offline");
-  </script>
+<hr>
+<h2>Upload CSV File</h2>
+<input type="file" id="fileInput" accept=".csv">
+<button onclick="uploadFile()">Upload</button>
+<p id="result"></p>
+
+<script>
+async function uploadFile() {
+  const file = document.getElementById('fileInput').files[0];
+  if (!file) {
+    document.getElementById('result').innerText = 'Pehle file select karo!';
+    return;
+  }
+  document.getElementById('result').innerText = 'Uploading...';
+  const formData = new FormData();
+  formData.append('file', file);
+
+  try {
+    const res = await fetch('http://127.0.0.1:8000/upload', {
+      method: 'POST',
+      body: formData
+    });
+    const data = await res.json();
+    document.getElementById('result').innerText =
+      'Success! File: ' + data.filename + ' | Rows: ' + data.rows + ' | Total Revenue: ' + data.total_revenue;
+    document.getElementById('totalSales').innerText = data.total_revenue;
+    document.getElementById('uploadsCount').innerText = '1';
+  } catch (e) {
+    document.getElementById('result').innerText = 'Error: Server off hai? Terminal me uvicorn chalao.';
+  }
+}
+
+fetch('http://127.0.0.1:8000/')
+  .then(() => document.getElementById('status').innerText = 'API Online ✅')
+  .catch(() => document.getElementById('status').innerText = 'API Offline ❌');
+</script>
 </body>
 </html>
