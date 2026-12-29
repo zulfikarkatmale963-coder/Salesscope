@@ -1,164 +1,154 @@
-# Week 2 Day 3: Rejected Reasons Added
-from fastapi import FastAPI, UploadFile, File
-from fastapi.middleware.cors import CORSMiddleware
-import pandas as pd
-import io
+import os
+import math
+import re
+import traceback
+from datetime import datetime, timedelta
+from typing import Optional
 
-app = FastAPI()
-LAST_CLEAN_DF = None
+import pandas as pd
+from fastapi import FastAPI, Query
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DATA_DIR = os.path.join(BASE_DIR, "data")
+DASHBOARD_DIR = os.path.join(BASE_DIR, "dashboard")
+
+app = FastAPI(title="Sales Dashboard API")
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
+    allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
+# ---------- Helpers ----------
+
+def _load_sales_df():
+    path = os.path.join(DATA_DIR, "sales_clean.csv")
+    if not os.path.exists(path):
+        return pd.DataFrame()
+    df = pd.read_csv(path)
+    df.columns = [str(c).strip().lower().replace(" ", "_") for c in df.columns]
+    if "date" in df.columns:
+        df["date"] = pd.to_datetime(df["date"], errors="coerce")
+    return df
+
+LAST_CLEAN_DF = _load_sales_df()
+
+def _monthly_revenue():
+    df = LAST_CLEAN_DF.copy()
+    if df.empty or "date" not in df.columns:
+        return pd.DataFrame(columns=["month", "revenue"])
+    # revenue column dhundo
+    rev_col = None
+    for c in ["revenue", "total", "amount", "sales", "total_amount"]:
+        if c in df.columns:
+            rev_col = c
+            break
+    if rev_col is None:
+        # quantity * unit_price se banao
+        if "quantity" in df.columns and "unit_price" in df.columns:
+            df["revenue"] = pd.to_numeric(df["quantity"], errors="coerce").fillna(0) * pd.to_numeric(df["unit_price"], errors="coerce").fillna(0)
+            rev_col = "revenue"
+        else:
+            return pd.DataFrame(columns=["month", "revenue"])
+    df["revenue"] = pd.to_numeric(df[rev_col], errors="coerce").fillna(0)
+    df = df.dropna(subset=["date"])
+    df["month"] = df["date"].dt.to_period("M").dt.to_timestamp()
+    monthly = df.groupby("month")["revenue"].sum().reset_index().sort_values("month")
+    return monthly
+
+# ---------- Pages ----------
+
 @app.get("/")
 def home():
-    return {"message": "SalesScope API Online"}
+    index_path = os.path.join(DASHBOARD_DIR, "index.html")
+    if os.path.exists(index_path):
+        return FileResponse(index_path)
+    return {"message": "Dashboard not found"}
 
-@app.post("/upload")
-async def upload(file: UploadFile = File(...)):
-    content = await file.read()
-    try:
-        df_original = pd.read_csv(io.BytesIO(content))
-    except Exception as e:
-        return {"error": f"CSV read nahi hua: {str(e)}"}
+@app.get("/health")
+def health():
+    return {"status": "ok", "rows": len(LAST_CLEAN_DF)}
 
-    total_rows = len(df_original)
-    df = df_original.copy()
+# ---------- KPI ----------
 
-    # 1. Duplicates pehchano
-    dup_mask = df.duplicated(keep='first')
-    duplicates_removed = int(dup_mask.sum())
+@app.get("/kpi")
+def kpi():
+    df = LAST_CLEAN_DF.copy()
+    if df.empty:
+        return {"total_revenue": 0, "total_orders": 0, "avg_order_value": 0}
+    rev_col = "revenue" if "revenue" in df.columns else None
+    total_rev = float(pd.to_numeric(df[rev_col], errors="coerce").fillna(0).sum()) if rev_col else 0
+    total_orders = int(len(df))
+    avg_val = round(total_rev / total_orders, 2) if total_orders else 0
+    return {"total_revenue": round(total_rev, 2), "total_orders": total_orders, "avg_order_value": avg_val}
 
-    rejected_list = []
+# ---------- Charts (Day 2 wala - same) ----------
 
-    # Duplicate wali rows ko rejected me daalo with Reason
-    for idx, row in df[dup_mask].iterrows():
-        r = row.to_dict()
-        r['Reason'] = 'Duplicate Row'
-        rejected_list.append(r)
+@app.get("/charts/product")
+def chart_product():
+    df = LAST_CLEAN_DF.copy()
+    if df.empty or "product" not in df.columns:
+        return {"labels": [], "values": []}
+    rev_col = "revenue" if "revenue" in df.columns else df.columns[-1]
+    g = df.groupby("product")[rev_col].sum().sort_values(ascending=False)
+    return {"labels": g.index.tolist(), "values": [round(float(x), 2) for x in g.values]}
 
-    df = df[~dup_mask]
+@app.get("/charts/region")
+def chart_region():
+    df = LAST_CLEAN_DF.copy()
+    if df.empty or "region" not in df.columns:
+        return {"labels": [], "values": []}
+    rev_col = "revenue" if "revenue" in df.columns else df.columns[-1]
+    g = df.groupby("region")[rev_col].sum().sort_values(ascending=False)
+    return {"labels": g.index.tolist(), "values": [round(float(x), 2) for x in g.values]}
 
-    # 2. Baaki rows check karo - Reason ke saath
-    clean_rows_list = []
-    for idx, row in df.iterrows():
-        reason = None
-        product = str(row.get('Product', '')).strip() if pd.notna(row.get('Product')) else ''
-        qty = row.get('Quantity')
-        price = row.get('Price')
+@app.get("/charts/date")
+def chart_date():
+    monthly = _monthly_revenue()
+    if monthly.empty:
+        return {"labels": [], "values": []}
+    return {"labels": [d.strftime("%Y-%m") for d in monthly["month"]], "values": [round(float(x), 2) for x in monthly["revenue"]]}
 
-        if product == '' or product.lower() == 'nan':
-            reason = 'Missing Product'
-        else:
-            try:
-                q = float(qty)
-                if pd.isna(qty):
-                    reason = 'Missing Quantity'
-            except:
-                reason = 'Invalid Quantity - abc / text hai'
-            if not reason:
-                try:
-                    p = float(price)
-                    if pd.isna(price):
-                        reason = 'Missing Price'
-                except:
-                    reason = 'Invalid Price'
+# ---------- Forecast (Day 4 - NEW) ----------
 
-        if reason:
-            r = row.to_dict()
-            # NaN ko khaali dikhao
-            for k in r:
-                if pd.isna(r[k]):
-                    r[k] = ''
-            r['Reason'] = reason
-            rejected_list.append(r)
-        else:
-            clean_rows_list.append(row)
+@app.get("/forecast")
+def forecast():
+    monthly = _monthly_revenue()
+    if len(monthly) < 4:
+        return {"error": "Not enough monthly data for forecast", "mape": None, "history": [], "forecast": []}
 
-    clean_df = pd.DataFrame(clean_rows_list)
-    if len(clean_df) > 0:
-        clean_df['Quantity'] = pd.to_numeric(clean_df['Quantity'])
-        clean_df['Price'] = pd.to_numeric(clean_df['Price'])
-        clean_df['Revenue'] = clean_df['Quantity'] * clean_df['Price']
+    monthly = monthly.copy()
+    monthly["predicted"] = monthly["revenue"].shift(1).rolling(3).mean()
 
-    clean_rows = len(clean_df)
-    rejected_rows = len(rejected_list)
-    total_revenue = float(clean_df['Revenue'].sum()) if clean_rows > 0 else 0
-        # Day 4-5: KPI Calculations
-    if clean_rows > 0:
-        total_orders = int(clean_rows)
-        avg_order_value = float(clean_df['Revenue'].mean())
-        avg_quantity = float(clean_df['Quantity'].mean())
-        best_product = str(clean_df.groupby('Product')['Revenue'].sum().idxmax())
-        best_region = str(clean_df.groupby('Region')['Revenue'].sum().idxmax())
-        total_quantity = int(clean_df['Quantity'].sum())
-    else:
-        total_orders = 0
-        avg_order_value = 0
-        avg_quantity = 0
-        best_product = '-'
-        best_region = '-'
-        total_quantity = 0
-    top_products = {}
-    monthly = {}
-    preview = []
-    columns = []
-    if clean_rows > 0:
-        top_products = clean_df.groupby('Product')['Revenue'].sum().sort_values(ascending=False).head(5).to_dict()
-        top_products = {k: float(v) for k, v in top_products.items()}
-        clean_df['Date'] = pd.to_datetime(clean_df['Date'], errors='coerce')
-        clean_df['Month'] = clean_df['Date'].dt.strftime('%Y-%m')
-        monthly = clean_df.groupby('Month')['Revenue'].sum().to_dict()
-        monthly = {k: float(v) for k, v in monthly.items()}
-        preview = clean_df.head(10).fillna('').to_dict(orient='records')
-        columns = list(clean_df.columns)
-        # NaN ko khaali karo - warna JSON error aayega
-        for r in rejected_list:
-            for k in list(r.keys()):
-                if pd.isna(r[k]):
-                    r[k] = ''
-        global LAST_CLEAN_DF
-    LAST_CLEAN_DF = clean_df.copy()
+    # MAPE - sirf jaha predicted hai
+    valid = monthly.dropna(subset=["predicted"])
+    valid = valid[valid["revenue"] != 0]
+    mape = float((abs(valid["revenue"] - valid["predicted"]) / valid["revenue"]).mean() * 100) if len(valid) else None
+
+    # Agle 3 mahine ka forecast - last 3 months ka average
+    last_ma3 = float(monthly["revenue"].tail(3).mean())
+    last_month = monthly["month"].iloc[-1]
+    forecast_list = []
+    for i in range(1, 4):
+        next_month = last_month + pd.DateOffset(months=i)
+        forecast_list.append({"month": next_month.strftime("%Y-%m"), "predicted": round(last_ma3, 2)})
+
+    history = []
+    for _, r in monthly.iterrows():
+        history.append({
+            "month": r["month"].strftime("%Y-%m"),
+            "actual": round(float(r["revenue"]), 2),
+            "predicted": round(float(r["predicted"]), 2) if pd.notna(r["predicted"]) else None
+        })
+
     return {
-        "filename": file.filename,
-        "total_rows": total_rows,
-        "clean_rows": clean_rows,
-        "rejected_rows": rejected_rows,
-        "duplicates_removed": duplicates_removed,
-        "total_revenue": total_revenue,
-                "kpis": {
-            "total_orders": total_orders,
-            "avg_order_value": avg_order_value,
-            "avg_quantity": avg_quantity,
-            "best_product": best_product,
-            "best_region": best_region,
-            "total_quantity": total_quantity
-        },
-        "top_products": top_products,
-        "monthly": monthly,
-        "preview": preview,
-        "columns": columns,
-        "rejected_preview": rejected_list[:10]
+        "model": "Moving Average (MA3)",
+        "mape": round(mape, 2) if mape is not None else None,
+        "history": history,
+        "forecast": forecast_list
     }
-# Week 3 Day 1-2: Charts API
-@app.get("/charts")
-def charts(product: str = "All", region: str = "All"):
-    if LAST_CLEAN_DF is None or LAST_CLEAN_DF.empty:
-        return {"by_product": [], "by_region": [], "monthly": [], "qty_by_product": [], "products": [], "regions": []}
-    d = LAST_CLEAN_DF.copy()
-    if product != "All":
-        d = d[d["Product"] == product]
-    if region != "All":
-        d = d[d["Region"] == region]
-    by_product = d.groupby("Product")["Revenue"].sum().reset_index().to_dict("records")
-    by_region = d.groupby("Region")["Revenue"].sum().reset_index().to_dict("records")
-    qty_by_product = d.groupby("Product")["Quantity"].sum().reset_index().to_dict("records")
-    d["Month"] = pd.to_datetime(d["Date"]).dt.to_period("M").astype(str)
-    monthly = d.groupby("Month")["Revenue"].sum().reset_index().to_dict("records")
-    products = sorted(LAST_CLEAN_DF["Product"].unique().tolist())
-    regions = sorted(LAST_CLEAN_DF["Region"].unique().tolist())
-    return {"by_product": by_product, "by_region": by_region, "monthly": monthly, "qty_by_product": qty_by_product, "products": products, "regions": regions}    
