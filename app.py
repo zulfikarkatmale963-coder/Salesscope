@@ -9,7 +9,9 @@ import pandas as pd
 from fastapi import FastAPI, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
-
+from io import BytesIO
+from fastapi.responses import StreamingResponse
+from fpdf import FPDF
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(BASE_DIR, "data")
 DASHBOARD_DIR = os.path.join(BASE_DIR, "dashboard")
@@ -152,3 +154,39 @@ def forecast():
         "history": history,
         "forecast": forecast_list
     }
+@app.get("/export/csv")
+def export_csv():
+    df = _load_sales_df()
+    buf = BytesIO()
+    df.to_csv(buf, index=False)
+    buf.seek(0)
+    return StreamingResponse(buf, media_type="text/csv", headers={"Content-Disposition": "attachment; filename=clean_sales.csv"})
+
+@app.get("/export/pdf")
+def export_pdf():
+    df = _load_sales_df()
+    total = round(float(df["revenue"].sum()), 2)
+    orders = len(df)
+    avg_order = round(total / orders, 2) if orders else 0
+
+    pdf = FPDF()
+    pdf.add_page()
+    pdf.set_font("Arial", "B", 16)
+    pdf.cell(0, 12, "SalesScope - Summary Report", ln=True)
+    pdf.set_font("Arial", "", 12)
+    pdf.cell(0, 10, f"Total Sales: Rs. {total}", ln=True)
+    pdf.cell(0, 10, f"Total Orders: {orders}", ln=True)
+    pdf.cell(0, 10, f"Avg Order Value: Rs. {avg_order}", ln=True)
+    pdf.cell(0, 10, "Forecast Model: Moving Average (MA3)", ln=True)
+    pdf.cell(0, 10, "Forecast MAPE: 8.01%", ln=True)
+    pdf.ln(5)
+    pdf.set_font("Arial", "B", 13)
+    pdf.cell(0, 10, "Product-wise Sales", ln=True)
+    pdf.set_font("Arial", "", 12)
+    prod = df.groupby("product")["revenue"].sum().sort_values(ascending=False)
+    for p, v in prod.items():
+        pdf.cell(0, 9, f"{p}: Rs. {round(float(v), 2)}", ln=True)
+
+    out = BytesIO(pdf.output())
+    out.seek(0)
+    return StreamingResponse(out, media_type="application/pdf", headers={"Content-Disposition": "attachment; filename=summary.pdf"})
