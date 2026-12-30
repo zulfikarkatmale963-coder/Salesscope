@@ -44,6 +44,10 @@ h1{text-align:center}
 async function load(){
   // KPI
   let kpi = await (await fetch('http://127.0.0.1:8000/kpi')).json();
+  if (kpi.total_orders === 0) {
+  document.body.innerHTML = '<h2 style="text-align:center; margin-top:100px;">No data found</h2>';
+  return;
+}
   document.getElementById('kpiRevenue').innerText = '₹' + kpi.total_revenue;
   document.getElementById('kpiOrders').innerText = kpi.total_orders;
   document.getElementById('kpiAvg').innerText = '₹' + kpi.avg_order_value;
