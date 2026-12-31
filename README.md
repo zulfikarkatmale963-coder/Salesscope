@@ -43,3 +43,15 @@ Python, FastAPI, Pandas, Chart.js, HTML/CSS
 ## How to Run
 uvicorn app:app --reload
 Then open: http://127.0.0.1:8000/
+
+## Live Demo
+Coming Soon - Deploying on Render
+
+## Project Structure
+- `app.py` - Main Dashboard App
+- `dashboard/` - Frontend
+- `data/` - Cleaned Sales Data
+- `ml/` - Forecasting Model
+- `notebooks/` - Analysis Notebooks
+- `INSIGHTS.md` - 5 Business Insights
+- `MODEL_CARD.md` - Model Details
