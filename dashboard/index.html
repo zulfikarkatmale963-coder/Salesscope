@@ -43,7 +43,7 @@ h1{text-align:center}
 <script>
 async function load(){
   // KPI
-  let kpi = await (await fetch('http://127.0.0.1:8000/kpi')).json();
+  let kpi = await (await fetch('/kpi')).json();
   if (kpi.total_orders === 0) {
   document.body.innerHTML = '<h2 style="text-align:center; margin-top:100px;">No data found</h2>';
   return;
@@ -53,19 +53,19 @@ async function load(){
   document.getElementById('kpiAvg').innerText = '₹' + kpi.avg_order_value;
 
   // Product
-  let p = await (await fetch('http://127.0.0.1:8000/charts/product')).json();
+  let p = await (await fetch('/charts/product')).json();
   new Chart(document.getElementById('productChart'), {type:'bar', data:{labels:p.labels, datasets:[{label:'Revenue', data:p.values, backgroundColor:'#4CAF50'}]}});
 
   // Region
-  let r = await (await fetch('http://127.0.0.1:8000/charts/region')).json();
+  let r = await (await fetch('/charts/region')).json();
   new Chart(document.getElementById('regionChart'), {type:'pie', data:{labels:r.labels, datasets:[{data:r.values, backgroundColor:['#FF6384','#36A2EB','#FFCE56','#4BC0C0','#9966FF']}]}});
 
   // Date
-  let d = await (await fetch('http://127.0.0.1:8000/charts/date')).json();
+  let d = await (await fetch('/charts/date')).json();
   new Chart(document.getElementById('dateChart'), {type:'line', data:{labels:d.labels, datasets:[{label:'Revenue', data:d.values, borderColor:'#36A2EB', fill:false}]}});
 
   // Forecast
-  let f = await (await fetch('http://127.0.0.1:8000/forecast')).json();
+  let f = await (await fetch('/forecast')).json();
   document.getElementById('modelName').innerText = f.model;
   document.getElementById('mapeText').innerText = f.mape + '%';
   document.getElementById('kpiMape').innerText = f.mape + '%';
